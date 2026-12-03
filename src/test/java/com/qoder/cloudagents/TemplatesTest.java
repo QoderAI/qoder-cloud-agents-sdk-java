@@ -160,6 +160,165 @@ class TemplatesTest {
     assertEquals(0, archive.getBodySize());
   }
 
+  @ParameterizedTest
+  @ValueSource(ints = {0, 1, 2, 3})
+  void scheduleToolScopeUsesTemplateConfigurationInAllCallStyles(int style) throws Exception {
+    for (String scope : Arrays.asList("identity", "template")) {
+      String config =
+          "{\"enabled_tools\":[\"schedule\"],\"schedule\":{\"access_scope\":\"" + scope + "\"}}";
+      String response = "{\"id\":\"tmpl_scope\",\"managed_tool_config\":" + config + "}";
+      ManagedToolConfig managed =
+          ManagedToolConfig.builder()
+              .enabledTools(Collections.singletonList("schedule"))
+              .schedule(ScheduleToolConfig.builder().accessScope(scope).build())
+              .build();
+      TemplateCreateParams params =
+          TemplateCreateParams.builder()
+              .name("scoped")
+              .modelId("auto")
+              .environmentId("env_test")
+              .managedToolConfig(managed)
+              .build();
+      server.enqueue(json(response));
+      Template created;
+      if (style == 0) created = client.templates().create(params);
+      else if (style == 1) created = client.templates().withResponse().create(params).data();
+      else if (style == 2) created = client.async().templates().create(params).get();
+      else created = client.async().templates().withResponse().create(params).get().data();
+      assertEquals(scope, created.managedToolConfig().schedule().accessScope());
+      RecordedRequest create = request();
+      assertEquals("POST", create.getMethod());
+      assertEquals("/api/v1/forward/templates", create.getPath());
+      assertEquals(
+          JSON.readTree(
+              "{\"name\":\"scoped\",\"model\":\"auto\",\"environment_id\":\"env_test\","
+                  + "\"managed_tool_config\":"
+                  + config
+                  + "}"),
+          JSON.readTree(create.getBody().readUtf8()));
+
+      server.enqueue(json(response));
+      Template retrieved;
+      if (style == 0) retrieved = client.templates().retrieve("tmpl_scope");
+      else if (style == 1)
+        retrieved = client.templates().withResponse().retrieve("tmpl_scope").data();
+      else if (style == 2) retrieved = client.async().templates().retrieve("tmpl_scope").get();
+      else
+        retrieved = client.async().templates().withResponse().retrieve("tmpl_scope").get().data();
+      assertEquals(scope, retrieved.managedToolConfig().schedule().accessScope());
+      RecordedRequest get = request();
+      assertEquals("GET", get.getMethod());
+      assertEquals("/api/v1/forward/templates/tmpl_scope", get.getPath());
+
+      String replacement = "{\"schedule\":{\"access_scope\":\"identity\"}}";
+      server.enqueue(json("{\"id\":\"tmpl_scope\",\"managed_tool_config\":" + replacement + "}"));
+      TemplateUpdateParams update =
+          TemplateUpdateParams.builder()
+              .managedToolConfig(
+                  ManagedToolConfig.builder()
+                      .schedule(ScheduleToolConfig.builder().accessScope("identity").build())
+                      .build())
+              .build();
+      Template updated;
+      if (style == 0) updated = client.templates().update("tmpl_scope", update);
+      else if (style == 1)
+        updated = client.templates().withResponse().update("tmpl_scope", update).data();
+      else if (style == 2) updated = client.async().templates().update("tmpl_scope", update).get();
+      else
+        updated =
+            client.async().templates().withResponse().update("tmpl_scope", update).get().data();
+      assertEquals("identity", updated.managedToolConfig().schedule().accessScope());
+      assertTrue(updated.managedToolConfig().field("enabled_tools").isMissing());
+      RecordedRequest patch = request();
+      assertEquals("POST", patch.getMethod());
+      assertEquals(get.getPath(), patch.getPath());
+      assertEquals(
+          JSON.readTree("{\"managed_tool_config\":" + replacement + "}"),
+          JSON.readTree(patch.getBody().readUtf8()));
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void scheduleToolDefaultsPreserveOmissionNullAndEmptyOnTheWire(boolean async) throws Exception {
+    List<TemplateUpdateParams> updates =
+        Arrays.asList(
+            TemplateUpdateParams.builder().build(),
+            TemplateUpdateParams.builder().managedToolConfig(null).build(),
+            TemplateUpdateParams.builder()
+                .managedToolConfig(ManagedToolConfig.builder().build())
+                .build(),
+            TemplateUpdateParams.builder()
+                .managedToolConfig(ManagedToolConfig.builder().schedule(null).build())
+                .build(),
+            TemplateUpdateParams.builder()
+                .managedToolConfig(
+                    ManagedToolConfig.builder().enabledTools(Collections.emptyList()).build())
+                .build());
+    List<String> expected =
+        Arrays.asList(
+            "{}",
+            "{\"managed_tool_config\":null}",
+            "{\"managed_tool_config\":{}}",
+            "{\"managed_tool_config\":{\"schedule\":null}}",
+            "{\"managed_tool_config\":{\"enabled_tools\":[]}}");
+    for (int index = 0; index < updates.size(); index++) {
+      server.enqueue(json(TEMPLATE));
+      if (async) client.async().templates().update("tmpl_scope", updates.get(index)).get();
+      else client.templates().update("tmpl_scope", updates.get(index));
+      assertEquals(
+          JSON.readTree(expected.get(index)), JSON.readTree(request().getBody().readUtf8()));
+    }
+  }
+
+  @Test
+  void scheduleToolModelsRetainUnknownsAndSnapshotBuilderValues() {
+    assertThrows(ConfigurationException.class, () -> ScheduleToolConfig.builder().build());
+    assertThrows(
+        ConfigurationException.class, () -> ScheduleToolConfig.builder().accessScope(null).build());
+    assertThrows(
+        ConfigurationException.class, () -> ScheduleToolConfig.builder().accessScope("").build());
+    assertThrows(
+        ConfigurationException.class,
+        () -> ScheduleToolConfig.builder().accessScope("identity").omit("access_scope").build());
+    ScheduleToolConfig.Builder nested =
+        ScheduleToolConfig.builder()
+            .accessScope("template")
+            .additionalField("future_option", JsonValue.of(true));
+    List<String> selectors = new ArrayList<>(Collections.singletonList("schedule"));
+    ManagedToolConfig.Builder builder =
+        ManagedToolConfig.builder().enabledTools(selectors).schedule(nested.build());
+    ManagedToolConfig snapshot = builder.build();
+    nested.accessScope("identity");
+    selectors.clear();
+    builder.schedule(null);
+    assertEquals("template", snapshot.schedule().accessScope());
+    assertTrue(snapshot.schedule().field("future_option").asBoolean());
+    assertEquals(Collections.singletonList("schedule"), snapshot.enabledTools());
+    assertTrue(builder.build().field("schedule").isNull());
+    assertNull(builder.build().schedule());
+    assertTrue(builder.omit("schedule").build().field("schedule").isMissing());
+    assertNull(builder.build().schedule());
+    assertThrows(UnsupportedOperationException.class, () -> snapshot.enabledTools().clear());
+    ManagedToolConfig future =
+        ManagedToolConfig.fromJson(
+            JsonValue.parse(
+                "{\"schedule\":{\"access_scope\":\"future_scope\",\"new_field\":7},\"future_tool\":true}"));
+    assertEquals("future_scope", future.schedule().accessScope());
+    assertEquals(7L, future.schedule().field("new_field").asLong());
+    assertTrue(future.field("future_tool").asBoolean());
+    assertEquals(
+        "future_scope",
+        ScheduleToolConfig.builder().accessScope("future_scope").build().accessScope());
+    ScheduleToolConfig absent = ScheduleToolConfig.fromJson(JsonValue.parse("{}"));
+    ScheduleToolConfig nullable =
+        ScheduleToolConfig.fromJson(JsonValue.parse("{\"access_scope\":null}"));
+    assertNull(absent.accessScope());
+    assertTrue(absent.field("access_scope").isMissing());
+    assertNull(nullable.accessScope());
+    assertTrue(nullable.field("access_scope").isNull());
+  }
+
   @Test
   void typedConfigurationMatchesIndependentWireFixture() throws Exception {
     TemplateCreateParams params =

@@ -56,6 +56,8 @@ Forward SAT management uses explicit per-call SA Keys through `serviceAccountTok
 
 Close the client after use. A static SAT is not automatically renewed. SA mode does not fall back to `QODER_PAT`. For application-managed rotation, implement `Credential.getToken()` returning a `CompletableFuture<String>`; it is called before each attempt and must be thread-safe and return promptly. Cancelling a request does not cancel a shared credential future.
 
+For Managed-only integrations, the full SA Key can instead be passed directly with `ManagedClient.builder().authMode(AuthMode.SA).accessToken(saKey)`. This sends the Key as Bearer without exchange or SAT renewal; do not use this path for Forward business requests. No `QODER_SA_KEY` lookup is automatic. See [Managed authentication](managed.md#client-and-authentication) and [the official credential rules](https://docs.qoder.com/cloud-agents/api/conventions/authentication).
+
 ## Asynchronous calls and cancellation
 
 ```java

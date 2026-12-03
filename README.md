@@ -4,7 +4,7 @@
 
 The Qoder Cloud Agents Java SDK provides typed synchronous and asynchronous clients, with shared authentication, timeouts, retries, pagination, streaming and error handling.
 
-Version **0.4.0** supports both the **Forward API** and the **[Managed API](docs/managed.md)** in one package. Use `ForwardClient` / `AsyncForwardClient` for Forward and `ManagedClient` / `AsyncManagedClient` for Managed.
+Version **0.5.0** supports both the **Forward API** and the **[Managed API](docs/managed.md)** in one package. Use `ForwardClient` / `AsyncForwardClient` for Forward and `ManagedClient` / `AsyncManagedClient` for Managed.
 
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -20,13 +20,13 @@ Version **0.4.0** supports both the **Forward API** and the **[Managed API](docs
 
 ## Installation
 
-Add the Maven dependency; published versions require no local SDK build or additional repository configuration.
+Add the Maven dependency; published versions require no local SDK build or additional repository configuration. Version 0.5.0 is prepared in this checkout but is not yet published; install the local SDK for development, or use a version listed in [Releases](https://github.com/QoderAI/qoder-cloud-agents-sdk-java/releases).
 
 ```xml
 <dependency>
   <groupId>com.qoder.sdk</groupId>
   <artifactId>qoder-cloud-agents-sdk</artifactId>
-  <version>0.4.0</version>
+  <version>0.5.0</version>
 </dependency>
 ```
 
@@ -76,6 +76,7 @@ PAT and SA are parallel authentication modes:
 | PAT | `.pat(token)` | Managed by your application |
 | SA Key | `.credential(ServiceAccountCredential)` | SDK exchanges, caches and refreshes the SAT on demand |
 | Existing SAT | `.authMode(AuthMode.SA).accessToken(token)` | Managed by your application |
+| Direct SA Key (Managed only) | `.authMode(AuthMode.SA).accessToken(saKey)` | No SAT exchange or renewal; rotate the Key in your application |
 
 With no explicit credentials, PAT mode reads `QODER_ACCESS_TOKEN`, then `QODER_PAT`. An explicit token or credential takes precedence over environment tokens; configure only one explicit source. The SDK does not load `.env` files or enable SA merely because `QODER_SA_KEY` is set.
 
@@ -96,7 +97,9 @@ try (ServiceAccountCredential credential = ServiceAccountCredential.builder()
 }
 ```
 
-Business requests use the SAT; the SA Key is sent only to the exchange service. For CN, use both `Region.CN` and the CN BaseURL. Keep a shared credential open until all clients using it are closed. Failed SA authentication does not fall back to PAT.
+With `ServiceAccountCredential`, business requests use the SAT; the SA Key is sent only to the exchange service. For CN, use both `Region.CN` and the CN BaseURL. Keep a shared credential open until all clients using it are closed. Failed SA authentication does not fall back to PAT.
+
+Managed APIs also accept the full SA Key directly as a Bearer credential through the existing `accessToken(...)` builder. Explicitly read it from your secrets manager or `QODER_SA_KEY`; the SDK does not infer this mode. See [Managed authentication](docs/managed.md#client-and-authentication) for a complete example. Direct SA Key authentication does not apply to Forward business APIs, which require PAT or SAT.
 
 Forward also provides explicit administrator/Identity SAT issuance and revocation through `serviceAccountTokens()` and `identities().serviceAccountTokens()`. These methods take a per-call SA Key and do not retry automatically. See [SAT management](docs/usage-sat-drive.md) and [authentication configuration](docs/client-configuration.md).
 

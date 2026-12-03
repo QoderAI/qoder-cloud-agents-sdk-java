@@ -37,7 +37,8 @@ TemplateCreateParams params = TemplateCreateParams.builder()
         .enabledTools(Arrays.asList("Read", "Bash"))
         .build()))
     .managedToolConfig(ManagedToolConfig.builder()
-        .enabledTools(Collections.singletonList("create_forward_schedule"))
+        .enabledTools(Collections.singletonList("schedule"))
+        .schedule(ScheduleToolConfig.builder().accessScope("template").build())
         .build())
     .environmentVariables(EnvironmentVariables.of(
         Collections.singletonMap("MODE", "support")))
@@ -50,7 +51,7 @@ Use values supported by the selected environment and model; the SDK does not inf
 | --- | --- |
 | `model` | `ModelConfig`: string or object with id, effort, speed, context window |
 | `tools` | `List<Tool>`, with `ToolConfig`, `PermissionPolicy` and JSON Schema |
-| `managed_tool_config` | `ManagedToolConfig` |
+| `managed_tool_config` | `ManagedToolConfig`, with nested `ScheduleToolConfig` |
 | `mcp_servers` | `List<MCPServer>` |
 | `skills` | `List<SkillBinding>` |
 | `multiagent` | `MultiagentConfig`, `MultiagentEntry` (string reference, Agent, Self or Advisor) |
@@ -63,6 +64,19 @@ Use values supported by the selected environment and model; the SDK does not inf
 GitHub `authorizationToken(...)` is a write-only request field. The typed response does not offer this getter. Object `toString()` omits content, but `rawJson()` and `toJsonValue().toJson()` deliberately expose the complete payload, which may contain secrets. Do not log raw configuration.
 
 List summaries can omit detail fields. Optional typed getters return null for missing or null fields; `field("wire_name").isMissing()` and `isNull()` distinguish them. Unknown values are retained instead of rejected as closed enums.
+
+## Schedule management tool scope
+
+Since 0.5.0, `ManagedToolConfig.schedule(...)` accepts `ScheduleToolConfig.builder().accessScope(...)`. The `schedule` selector enables the six Schedule management capabilities as a bundle; `drive` selects Drive capabilities. Scope does not enable tools by itself: include the intended selectors in `enabledTools(...)`.
+
+- `identity` is the server default: manage Schedules under the same Identity, including those from other Templates.
+- `template` restricts Session management tools to Schedules created by the current Template. Other Templates' Schedules are excluded from listings and access by ID returns `not_found`.
+- Omit `schedule` or use `.schedule(null)` for the default scope. A supplied Schedule object requires a nonempty `accessScope`. The SDK retains future strings and fields for compatibility; supported values are validated by the service.
+- Identity overrides cannot broaden the Template scope. This setting does not change the console Schedule API or scheduled execution.
+
+Read configured scope through `template.managedToolConfig().schedule().accessScope()`, checking nullable parent getters first. Missing/null response fields remain distinguishable with `field(...)`.
+
+Contract sources: [Template creation](https://docs.qoder.com/cloud-agents/api/forward/templates/create#forward-managed-capabilities) and [natural-language Schedule management](https://docs.qoder.com/cloud-agents/natural-language-schedule-management), checked on 2026-12-03. `TemplatesTest` and `TemplateConsumerTest` cover the wire contract and packaged model; these tests do not establish live permission enforcement.
 
 ## Updates: omitted, null and empty
 
@@ -84,6 +98,8 @@ client.templates().update("tmpl_example", update);
 - Builders snapshot supplied collections. Changing a list, map or builder later cannot mutate an already built request.
 
 The SDK preserves these wire distinctions; each field's clearing/merge semantics remain server-defined. In particular, metadata patch semantics are handled by the service.
+
+`managed_tool_config` is a **whole-object replacement**, not a nested merge patch. When changing scope, resend the complete `enabledTools(...)` set you intend to retain. Omitting the top-level field preserves it; top-level null, an empty object or an empty `enabled_tools` list clears enabled capabilities. Omitting/nulling only `schedule` within a supplied replacement selects the default scope and does not retain the previous scope. See [Template updates](https://docs.qoder.com/cloud-agents/api/forward/templates/update#forward-managed-capabilities).
 
 ## Headers and safe retries
 

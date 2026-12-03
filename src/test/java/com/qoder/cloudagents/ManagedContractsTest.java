@@ -606,6 +606,66 @@ class ManagedContractsTest {
     assertEquals("Bearer test-pat", request().getHeader("Authorization"));
   }
 
+  @ParameterizedTest
+  @ValueSource(ints = {0, 1, 2, 3})
+  void directSaKeyAuthenticationDoesNotExchangeOrRewriteTheKey(int style) throws Exception {
+    respond("{\"data\":[{\"id\":\"auto\"}]}");
+    ManagedClient.Builder builder =
+        ManagedClient.builder()
+            .baseUrl(server.url("/api/v1/cloud").toString())
+            .authMode(AuthMode.SA)
+            .accessToken("synthetic-sa-key-not-a-jwt")
+            .maxRetries(0);
+    ModelListResponse models;
+    if (style < 2) {
+      try (ManagedClient direct = builder.build()) {
+        models = style == 0 ? direct.models().list() : direct.models().withResponse().list().data();
+      }
+    } else {
+      try (AsyncManagedClient direct = builder.buildAsync()) {
+        models =
+            style == 2
+                ? direct.models().list().get()
+                : direct.models().withResponse().list().get().data();
+      }
+    }
+    assertEquals("auto", models.data().get(0).id());
+    RecordedRequest sent = request();
+    assertEquals("GET", sent.getMethod());
+    assertEquals("/api/v1/cloud/models", sent.getPath());
+    assertEquals("Bearer synthetic-sa-key-not-a-jwt", sent.getHeader("Authorization"));
+    assertEquals(1, server.getRequestCount());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void rejectedDirectSaKeyDoesNotFallBackToPatOrRetry(boolean async) throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setResponseCode(401)
+            .setHeader("X-Request-ID", "req_sa_rejected")
+            .setBody("{\"error\":{\"type\":\"authentication_error\",\"message\":\"rejected\"}}"));
+    try (ManagedClient direct =
+        ManagedClient.builder()
+            .baseUrl(server.url("/api/v1/cloud").toString())
+            .authMode(AuthMode.SA)
+            .accessToken("synthetic-rejected-sa-key")
+            .maxRetries(2)
+            .build()) {
+      ApiStatusException failure;
+      if (async) {
+        ExecutionException wrapped =
+            assertThrows(ExecutionException.class, () -> direct.async().models().list().get());
+        assertTrue(wrapped.getCause() instanceof ApiStatusException);
+        failure = (ApiStatusException) wrapped.getCause();
+      } else failure = assertThrows(ApiStatusException.class, () -> direct.models().list());
+      assertEquals(401, failure.statusCode());
+      assertEquals("req_sa_rejected", failure.requestId());
+      assertEquals("Bearer synthetic-rejected-sa-key", request().getHeader("Authorization"));
+      assertEquals(1, server.getRequestCount());
+    }
+  }
+
   @Test
   void staticSatAuthenticationAndTypedErrorContextAreRetained() throws Exception {
     try (AsyncManagedClient sat =
