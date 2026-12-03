@@ -3,10 +3,13 @@ package com.qoder.cloudagents.examples;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.qoder.cloudagents.ForwardClient;
+import com.qoder.cloudagents.core.JsonValue;
 import com.qoder.cloudagents.errors.ApiStatusException;
+import com.qoder.cloudagents.forward.*;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -60,6 +63,60 @@ class TemplateConsumerTest {
       assertTrue(text.contains("archived=tmpl_a"));
       assertTrue(text.contains("archived=tmpl_b"));
       assertFalse(text.contains("test-token"));
+    }
+  }
+
+  @Test
+  void packagedScheduleToolConfigurationSupportsTemplateScopedManagement() throws Exception {
+    assertTrue(
+        ScheduleToolConfig.class
+            .getProtectionDomain()
+            .getCodeSource()
+            .getLocation()
+            .getPath()
+            .endsWith(".jar"));
+    try (MockWebServer server = new MockWebServer()) {
+      server.start();
+      server.enqueue(
+          new MockResponse()
+              .setBody(
+                  "{\"id\":\"tmpl_scoped\",\"managed_tool_config\":{\"enabled_tools\":[\"schedule\"],"
+                      + "\"schedule\":{\"access_scope\":\"template\"}}}"));
+      try (ForwardClient client =
+          ForwardClient.builder()
+              .baseUrl(server.url("/api/v1/forward").toString())
+              .pat("test-token")
+              .build()) {
+        Template template =
+            client
+                .async()
+                .templates()
+                .create(
+                    TemplateCreateParams.builder()
+                        .name("scoped")
+                        .modelId("auto")
+                        .environmentId("env_test")
+                        .managedToolConfig(
+                            ManagedToolConfig.builder()
+                                .enabledTools(Collections.singletonList("schedule"))
+                                .schedule(
+                                    ScheduleToolConfig.builder().accessScope("template").build())
+                                .build())
+                        .build())
+                .get();
+        assertEquals("template", template.managedToolConfig().schedule().accessScope());
+        RecordedRequest sent = server.takeRequest(2, TimeUnit.SECONDS);
+        assertNotNull(sent);
+        assertEquals("/api/v1/forward/templates", sent.getPath());
+        JsonValue body = JsonValue.parse(sent.getBody().readUtf8());
+        assertEquals(
+            "template",
+            body.get("managed_tool_config").get("schedule").get("access_scope").asString());
+        assertEquals(
+            "schedule",
+            body.get("managed_tool_config").get("enabled_tools").asArray().get(0).asString());
+        assertTrue(body.get("schedule").isMissing());
+      }
     }
   }
 

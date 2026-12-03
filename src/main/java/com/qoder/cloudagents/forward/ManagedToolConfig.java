@@ -19,6 +19,10 @@ public final class ManagedToolConfig extends JsonObject {
     return optionalList("enabled_tools", JsonValue::asString);
   }
 
+  public ScheduleToolConfig schedule() {
+    return optional("schedule", ScheduleToolConfig::fromJson);
+  }
+
   public static Builder builder() {
     return new Builder();
   }
@@ -28,6 +32,10 @@ public final class ManagedToolConfig extends JsonObject {
 
     public Builder enabledTools(List<String> value) {
       return put("enabled_tools", value);
+    }
+
+    public Builder schedule(ScheduleToolConfig value) {
+      return put("schedule", value);
     }
 
     public ManagedToolConfig build() {

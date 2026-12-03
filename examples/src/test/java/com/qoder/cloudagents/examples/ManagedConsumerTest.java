@@ -2,7 +2,9 @@ package com.qoder.cloudagents.examples;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.qoder.cloudagents.AsyncManagedClient;
 import com.qoder.cloudagents.ManagedClient;
+import com.qoder.cloudagents.auth.AuthMode;
 import com.qoder.cloudagents.core.*;
 import com.qoder.cloudagents.managed.*;
 import java.io.*;
@@ -29,6 +31,44 @@ class ManagedConsumerTest {
     assertThrows(
         ClassNotFoundException.class,
         () -> Class.forName("com.qoder.cloudagents.managed.SkillUpdateParams"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void packagedManagedClientsAcceptDirectSaKeys(boolean async) throws Exception {
+    assertTrue(
+        ManagedClient.class
+            .getProtectionDomain()
+            .getCodeSource()
+            .getLocation()
+            .toString()
+            .endsWith(".jar"));
+    try (MockWebServer server = new MockWebServer()) {
+      server.start();
+      server.enqueue(new MockResponse().setBody("{\"data\":[{\"id\":\"auto\"}]}"));
+      ManagedClient.Builder builder =
+          ManagedClient.builder()
+              .baseUrl(server.url("/api/v1/cloud").toString())
+              .authMode(AuthMode.SA)
+              .accessToken("synthetic-direct-sa-key")
+              .maxRetries(0);
+      ModelListResponse models;
+      if (async) {
+        try (AsyncManagedClient direct = builder.buildAsync()) {
+          models = direct.models().list().get();
+        }
+      } else {
+        try (ManagedClient direct = builder.build()) {
+          models = direct.models().list();
+        }
+      }
+      assertEquals("auto", models.data().get(0).id());
+      RecordedRequest sent = server.takeRequest(2, TimeUnit.SECONDS);
+      assertNotNull(sent);
+      assertEquals("/api/v1/cloud/models", sent.getPath());
+      assertEquals("Bearer synthetic-direct-sa-key", sent.getHeader("Authorization"));
+      assertEquals(1, server.getRequestCount());
+    }
   }
 
   @Test

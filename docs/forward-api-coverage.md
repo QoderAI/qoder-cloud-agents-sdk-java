@@ -2,7 +2,7 @@
 
 开发中契约复核（2026-11-03）：补齐 Session budget（省略/null/对象）、config.model、审批 evaluation 和 Environment startup_script；修正顶层 evaluatedPermission 字符串与 Thread 终止后的续订行为。本轮没有新增 HTTP 操作；验证见 `DocumentationAlignmentTest`，真实环境结果单独记录。
 
-契约核对：2026-10-28。**0.2.0** 覆盖 **146 个 HTTP 操作及 Realtime WebSocket**：首版 123 项、Webhook 8 项、Forward Search / Dream / Pairing / Decision 15 项。同一版本还提供 [107 个 Managed 操作](managed-api-coverage.md)。离线验证与真实环境验收分别记录，不能把操作覆盖数当作线上通过率。
+契约核对：2026-10-28，能力增量核对：2026-11-21，Schedule 工具范围核对：2026-12-03。当前 **0.5.0** 覆盖 **147 个 HTTP 操作及 Realtime WebSocket**：首版 123 项、Webhook 8 项、Forward Search / Dream / Pairing / Decision 15 项、0.4.0 新增 A2A Agent Card 1 项。同一包还提供 [107 个 Managed 操作](managed-api-coverage.md)。离线验证与真实环境验收分别记录，不能把操作覆盖数当作线上通过率。
 
 HTTP BaseURL 为 CN `https://api.qoder.com.cn/api/v1/forward` 或 Global `https://api.qoder.com/api/v1/forward`；表内路径均相对于 BaseURL。
 
@@ -15,6 +15,8 @@ HTTP BaseURL 为 CN `https://api.qoder.com.cn/api/v1/forward` 或 Global `https:
 0.2.0 已按 Go `a996a88`、Python `2f8c625`、TypeScript `f4e3a4f` 的 main 补齐 ImageSource `file_id`、创建 Memory Store 时的 mount `access`、Schedule/Run `initial_events_version` 和 ChannelPairing 时间戳。这些字段不新增协议操作；客户端 HTTP 扩展、通用 JSON 请求和配置复制见[客户端配置](client-configuration.md)。
 
 开发中能力补齐（2026-11-21）：新增 `GET /templates/{template_id}/a2a/agent-card.json`，方法 `templates().retrieveAgentCard(...)`，同步/异步及 withResponse 均支持；其余变更补齐 Session 更新多智能体、创建自动标题、A2A 配置和 OSS 模型，不新增这些资源的 HTTP 路由。新增测试见 `CapabilityParityTest`；真实环境未在本轮执行。
+
+0.5.0 补齐 `managed_tool_config.schedule.access_scope` 的类型化请求/响应和省略/null 表达，不新增 HTTP 路由。Template 配置整体替换与 Identity/template 范围边界见 [Template 指南](templates.md#schedule-management-tool-scope)，契约测试见 `TemplatesTest`，独立 JAR 消费测试见 `TemplateConsumerTest`。
 
 ## 使用指南
 
@@ -213,6 +215,12 @@ Webhook 的 8 个操作已实现同步/异步、分页、原始请求体验签�
 | 144 | `POST` | `/decisions` | `decisions().create(...)` |
 | 145 | `GET` | `/decisions` | `decisions().list(...)` |
 | 146 | `GET` | `/decisions/{decision_id}` | `decisions().retrieve(...)` |
+
+## 0.4.0 新增的 A2A 操作
+
+| # | HTTP | 相对路径 | Java 入口 |
+| ---: | --- | --- | --- |
+| 147 | `GET` | `/templates/{template_id}/a2a/agent-card.json` | `templates().retrieveAgentCard(...)` |
 
 最新公开契约及字段迁移说明见 [Forward 补齐指南](forward-parity.md)。固定官方来源为 2026-10-28 文档快照；Go/Python/TS 0.13.0 作为行为对照，不把其扩展字段自动视为官方契约。
 

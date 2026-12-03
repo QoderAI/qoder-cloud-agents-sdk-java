@@ -48,6 +48,8 @@ export QODER_MODEL=auto
   -Dexec.mainClass=com.qoder.cloudagents.examples.TemplateLifecycleExample
 ```
 
+The example keeps managed tools disabled. To build a Schedule-enabled Template configuration, use `ManagedToolConfig.builder().enabledTools(Collections.singletonList("schedule")).schedule(ScheduleToolConfig.builder().accessScope("template").build()).build()`. The scope constrains Session management tools, not the console Schedule API. See [scope and replacement semantics](../docs/templates.md#schedule-management-tool-scope); the packaged `TemplateConsumerTest` exercises this configuration without live execution.
+
 The example uses unique names and a separate idempotency key per write. It archives created Templates even when a later operation fails, and reports failed cleanup IDs. Archive retains the record; the public Template API has no delete endpoint. An ambiguous network failure after creation can still require a manual check by the unique `sdk-java-<UUID>` name.
 
 ## Identity configuration
@@ -251,4 +253,4 @@ Forward Webhook listing and receiver verification: see [Webhook guide](../docs/w
 
 ## Managed API
 
-`ManagedExampleClient` configures PAT / SA Key / SAT authentication with `QODER_BASE_URL` for `/api/v1/cloud`. `ManagedLiveCheck` provides explicit `read`, `resources`, `session`, `deployment` and `work` integration groups against the resolved JAR. See [Managed usage](../docs/managed.md) and [opt-in live testing](../docs/managed-live-testing.md) for permissions, test resources and cleanup. These examples require SDK 0.2.0 or later.
+`ManagedExampleClient` configures PAT / SA Key / SAT authentication with `QODER_BASE_URL` for `/api/v1/cloud`. `ManagedLiveCheck` provides explicit `read`, `resources`, `session`, `deployment` and `work` integration groups against the resolved JAR. See [Managed usage](../docs/managed.md) and [opt-in live testing](../docs/managed-live-testing.md) for permissions, test resources and cleanup. These examples require SDK 0.2.0 or later. The helper exchanges `QODER_SA_KEY` for SAT as before. For direct Managed SA Key calls, set `QODER_AUTH_MODE=sa`, supply the full Key in `QODER_ACCESS_TOKEN`, and leave `QODER_SA_KEY` unset for this helper. Alternatively, explicitly configure `.authMode(AuthMode.SA).accessToken(saKey)` on `ManagedClient` / `AsyncManagedClient`; see [direct authentication](../docs/managed.md#client-and-authentication). Forward examples still require PAT or SAT.

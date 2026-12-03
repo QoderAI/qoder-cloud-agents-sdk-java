@@ -26,7 +26,28 @@ try (ManagedClient client = ManagedClient.builder()
 }
 ```
 
-The base URL is resolved from `.baseUrl(...)`, then `QODER_BASE_URL`, then Global `https://api.qoder.com/api/v1/cloud`. CN uses `https://api.qoder.com.cn/api/v1/cloud`. PAT and static SAT use the same configuration rules as Forward; `ServiceAccountCredential` exchanges an SA Key for a platform SAT with `qca.access`. The examples' `ManagedExampleClient` handles PAT, SA Key and static SAT selection. Managed does not expose Forward's Identity query selector.
+The base URL is resolved from `.baseUrl(...)`, then `QODER_BASE_URL`, then Global `https://api.qoder.com/api/v1/cloud`. CN uses `https://api.qoder.com.cn/api/v1/cloud`. PAT and static SAT use the same configuration rules as Forward. Managed does not expose Forward's Identity query selector.
+
+Managed APIs accept the **full SA Key directly** as a Bearer credential; no SAT exchange or renewal is required. Use the existing builder explicitly:
+
+```java
+import com.qoder.cloudagents.ManagedClient;
+import com.qoder.cloudagents.auth.AuthMode;
+
+try (ManagedClient client = ManagedClient.builder()
+        .baseUrl("https://api.qoder.com/api/v1/cloud")
+        .authMode(AuthMode.SA)
+        .accessToken(System.getenv("QODER_SA_KEY"))
+        .build()) {
+    System.out.println(client.models().list().data().size());
+}
+```
+
+For an independently owned async client, use the same builder with `.buildAsync()` and close it after requests finish. The SDK does not automatically read `QODER_SA_KEY`, exchange a directly configured Key, validate JWT structure or fall back to PAT on rejection. Keep the Key in a secrets manager, rotate it in your application, and select the credential's region and workspace binding; the service enforces access.
+
+SAT exchange remains optional: `ServiceAccountCredential` obtains, caches and refreshes a platform SAT with `qca.access`; request both `qca.access` and `forward.access` if that SAT will also call Forward. Forward business APIs accept PAT/SAT, **not direct SA Keys**. `ManagedExampleClient` retains its existing automatic-exchange behavior when `QODER_SA_KEY` is supplied. For direct calls with that helper, set `QODER_AUTH_MODE=sa` and put the Key in `QODER_ACCESS_TOKEN`, leaving `QODER_SA_KEY` unset in the helper's environment.
+
+Source: [official authentication](https://docs.qoder.com/cloud-agents/api/conventions/authentication), checked on 2026-12-03. `ManagedContractsTest` and `ManagedConsumerTest` validate direct Bearer wire placement without contacting the service; real account access remains a separate opt-in verification.
 
 `client.async()` shares the parent's transport; closing that view is a no-op. `ManagedClient.builder().buildAsync()` owns its transport. `withOptions(...)` creates an independently closeable client. Ordinary HTTP methods also offer `withResponse()` for status, headers and request ID. SSE streams expose handshake metadata through `response()` and must be closed.
 
